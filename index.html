@@ -34,14 +34,17 @@
 <!-- Dependency dynamic loader with fallbacks (react -> react-dom -> prop-types -> recharts -> babel; tailwind optional) -->
 <script>
   (function(){
-    // Tailwind は任意（失敗しても続行）
     function loadTailwindOptional(){
       return new Promise((resolve)=>{
         const s = document.createElement('script');
         s.src = 'https://cdn.tailwindcss.com';
         s.crossOrigin = 'anonymous';
         s.onload = ()=>resolve(true);
-        s.onerror = ()=>{ showErr('Failed to load: tailwind (cdn.tailwindcss.com)'); resolve(false); };
+        s.onerror = ()=>{
+          // ここを showErr から console.warn に変更（UIに出さない）
+          console.warn('Tailwind CDN blocked or failed: https://cdn.tailwindcss.com');
+          resolve(false);
+        };
         document.head.appendChild(s);
       });
     }
