@@ -126,31 +126,33 @@
   const { useMemo, useState } = React;
 
   // ===== Chart (fallback safe) =====
-  function ChartOrFallback({ scores }) {
-    if (!window.Recharts || !window.Recharts.ResponsiveContainer || !window.Recharts.RadarChart) {
-      return (
-        <div style={{ border:'1px solid #e5e7eb', borderRadius:16, padding:16, background:'#fff' }}>
-          <p style={{ margin:'0 0 4px 0', fontWeight:600 }}>Chart library failed to load.</p>
-          <p style={{ margin:0, fontSize:12, color:'#374151' }}>Check network/CDN for Recharts.</p>
-        </div>
-      );
-    }
-    const { ResponsiveContainer, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis } = window.Recharts;
+function ChartOrFallback({ scores }) {
+  if (!window.Recharts || !window.Recharts.ResponsiveContainer || !window.Recharts.RadarChart) {
     return (
-      <div className="h-80 w-full rounded-2xl border p-2">
-        <div style={{ width:'100%', height:'100%' }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <RadarChart data={scores}>
-              <PolarGrid />
-              <PolarAngleAxis dataKey="key" />
-              <PolarRadiusAxis angle={30} domain={[0, 100]} />
-              <Radar name="Bank-AFHI" dataKey="value" stroke="#000" fill="#000" fillOpacity={0.15} />
-            </RadarChart>
-          </ResponsiveContainer>
-        </div>
+      <div style={{ border:'1px solid #e5e7eb', borderRadius:16, padding:16, background:'#fff' }}>
+        <p style={{ margin:'0 0 4px 0', fontWeight:600 }}>Chart library failed to load.</p>
+        <p style={{ margin:0, fontSize:12, color:'#374151' }}>Check network/CDN for Recharts.</p>
       </div>
     );
   }
+  const { ResponsiveContainer, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis } = window.Recharts;
+
+  // ★ Tailwind不要。必ず高さを与える。
+  return (
+    <div style={{ border:'1px solid #e5e7eb', borderRadius:16, padding:8, background:'#fff' }}>
+      <div style={{ width:'100%', height:320 }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <RadarChart data={scores}>
+            <PolarGrid />
+            <PolarAngleAxis dataKey="key" />
+            <PolarRadiusAxis angle={30} domain={[0, 100]} />
+            <Radar name="Bank-AFHI" dataKey="value" stroke="#000" fill="#000" fillOpacity={0.15} />
+          </RadarChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+  );
+}
 
   // ===== App =====
   function App() {
