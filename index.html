@@ -31,7 +31,7 @@
     window.addEventListener('unhandledrejection', e => showErr('Promise: '+(e.reason&&e.reason.stack?e.reason.stack:(e.reason&&e.reason.message?e.reason.message:e.reason))));
   </script>
 
-  <!-- Dependency dynamic loader with fallbacks -->
+  <!-- Dependency dynamic loader with fallbacks (react -> react-dom -> prop-types -> recharts -> babel; tailwind optional) -->
   <script>
     (function(){
       const deps = [
@@ -47,6 +47,10 @@
           'https://cdn.jsdelivr.net/npm/react-dom@18.2.0/umd/react-dom.production.min.js',
           'https://unpkg.com/react-dom@18.2.0/umd/react-dom.production.min.js'
         ]},
+        { name:'prop-types', urls:[
+          'https://cdn.jsdelivr.net/npm/prop-types@15.8.1/prop-types.min.js',
+          'https://unpkg.com/prop-types@15.8.1/prop-types.min.js'
+        ]},
         { name:'recharts', urls:[
           'https://cdn.jsdelivr.net/npm/recharts@2.15.4/umd/Recharts.min.js',
           'https://unpkg.com/recharts@2.15.4/umd/Recharts.min.js'
@@ -57,11 +61,11 @@
         ]},
       ];
 
-      function loadOne(urls, resolveName){
+      function loadOne(urls, label){
         return new Promise((resolve)=>{
           let i=0;
           const tryNext=()=>{
-            if(i>=urls.length){ showErr('Failed to load: '+resolveName+' (all CDNs)'); resolve(false); return; }
+            if(i>=urls.length){ showErr('Failed to load: '+label+' (all CDNs)'); resolve(false); return; }
             const url = urls[i++];
             const s = document.createElement('script');
             s.src=url; s.crossOrigin='anonymous';
@@ -74,13 +78,13 @@
       }
 
       async function loadAll(){
-        // 順序必須: react -> react-dom -> recharts -> babel
-        await loadOne(deps[0].urls, deps[0].name); // tailwind (任意)
-        const ok1 = await loadOne(deps[1].urls, deps[1].name);
-        const ok2 = ok1 && await loadOne(deps[2].urls, deps[2].name);
-        const ok3 = ok2 && await loadOne(deps[3].urls, deps[3].name);
-        const ok4 = await loadOne(deps[4].urls, deps[4].name);
-        return ok1 && ok2 && ok3 && ok4;
+        await loadOne(deps[0].urls, deps[0].name);            // tailwind (optional)
+        const ok1 = await loadOne(deps[1].urls, deps[1].name); // react
+        const ok2 = ok1 && await loadOne(deps[2].urls, deps[2].name); // react-dom
+        const ok2b = ok2 && await loadOne(deps[3].urls, deps[3].name); // prop-types
+        const ok3 = ok2b && await loadOne(deps[4].urls, deps[4].name); // recharts
+        const ok4 = await loadOne(deps[5].urls, deps[5].name); // babel
+        return ok1 && ok2 && ok2b && ok3 && ok4;
       }
 
       async function boot(){
@@ -89,11 +93,9 @@
         if(!(window.React && window.ReactDOM && window.Babel)){
           showErr('Some globals missing after load (React/ReactDOM/Babel).'); return;
         }
-        // JSXを同一オリジン内で変換 → 実行（クロスオリジンの Script error を回避）
         try{
           const src = document.getElementById('app-jsx').textContent;
           const out = window.Babel.transform(src, { presets: ['env','react'] }).code;
-          // Rechartsがなくても落ちないように第4引数で渡す（undefined可）
           (new Function('React','ReactDOM','Recharts','showErr', out))(window.React, window.ReactDOM, window.Recharts, showErr);
         }catch(err){
           showErr(err && err.stack ? err.stack : err);
