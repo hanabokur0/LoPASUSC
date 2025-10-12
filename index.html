@@ -31,76 +31,87 @@
     window.addEventListener('unhandledrejection', e => showErr('Promise: '+(e.reason&&e.reason.stack?e.reason.stack:(e.reason&&e.reason.message?e.reason.message:e.reason))));
   </script>
 
-  <!-- Dependency dynamic loader with fallbacks (react -> react-dom -> prop-types -> recharts -> babel; tailwind optional) -->
-  <script>
-    (function(){
-      const deps = [
-        { name:'tailwind', urls:[
-          'https://cdn.jsdelivr.net/npm/tailwindcss@3.4.13/dist/tailwind.min.js',
-          'https://unpkg.com/tailwindcss@3.4.13/dist/tailwind.min.js'
-        ]},
-        { name:'react', urls:[
-          'https://cdn.jsdelivr.net/npm/react@18.2.0/umd/react.production.min.js',
-          'https://unpkg.com/react@18.2.0/umd/react.production.min.js'
-        ]},
-        { name:'react-dom', urls:[
-          'https://cdn.jsdelivr.net/npm/react-dom@18.2.0/umd/react-dom.production.min.js',
-          'https://unpkg.com/react-dom@18.2.0/umd/react-dom.production.min.js'
-        ]},
-        { name:'prop-types', urls:[
-          'https://cdn.jsdelivr.net/npm/prop-types@15.8.1/prop-types.min.js',
-          'https://unpkg.com/prop-types@15.8.1/prop-types.min.js'
-        ]},
-        { name:'recharts', urls:[
-          'https://cdn.jsdelivr.net/npm/recharts@2.15.4/umd/Recharts.min.js',
-          'https://unpkg.com/recharts@2.15.4/umd/Recharts.min.js'
-        ]},
-        { name:'babel', urls:[
-          'https://cdn.jsdelivr.net/npm/@babel/standalone@7.26.0/babel.min.js',
-          'https://unpkg.com/@babel/standalone@7.26.0/babel.min.js'
-        ]},
-      ];
+<!-- Dependency dynamic loader with fallbacks (react -> react-dom -> prop-types -> recharts -> babel; tailwind optional) -->
+<script>
+  (function(){
+    // Tailwind は任意（失敗しても続行）
+    function loadTailwindOptional(){
+      return new Promise((resolve)=>{
+        const s = document.createElement('script');
+        s.src = 'https://cdn.tailwindcss.com';
+        s.crossOrigin = 'anonymous';
+        s.onload = ()=>resolve(true);
+        s.onerror = ()=>{ showErr('Failed to load: tailwind (cdn.tailwindcss.com)'); resolve(false); };
+        document.head.appendChild(s);
+      });
+    }
 
-      function loadOne(urls, label){
-        return new Promise((resolve)=>{
-          let i=0;
-          const tryNext=()=>{
-            if(i>=urls.length){ showErr('Failed to load: '+label+' (all CDNs)'); resolve(false); return; }
-            const url = urls[i++];
-            const s = document.createElement('script');
-            s.src=url; s.crossOrigin='anonymous';
-            s.onload=()=>resolve(true);
-            s.onerror=()=>{ showErr('Failed to load: '+url); tryNext(); };
-            document.head.appendChild(s);
-          };
-          tryNext();
-        });
-      }
+    // 必須依存（tailwindは除外）
+    const deps = [
+      { name:'react', urls:[
+        'https://cdn.jsdelivr.net/npm/react@18.2.0/umd/react.production.min.js',
+        'https://unpkg.com/react@18.2.0/umd/react.production.min.js'
+      ]},
+      { name:'react-dom', urls:[
+        'https://cdn.jsdelivr.net/npm/react-dom@18.2.0/umd/react-dom.production.min.js',
+        'https://unpkg.com/react-dom@18.2.0/umd/react-dom.production.min.js'
+      ]},
+      { name:'prop-types', urls:[
+        'https://cdn.jsdelivr.net/npm/prop-types@15.8.1/prop-types.min.js',
+        'https://unpkg.com/prop-types@15.8.1/prop-types.min.js'
+      ]},
+      { name:'recharts', urls:[
+        'https://cdn.jsdelivr.net/npm/recharts@2.15.4/umd/Recharts.min.js',
+        'https://unpkg.com/recharts@2.15.4/umd/Recharts.min.js'
+      ]},
+      { name:'babel', urls:[
+        'https://cdn.jsdelivr.net/npm/@babel/standalone@7.26.0/babel.min.js',
+        'https://unpkg.com/@babel/standalone@7.26.0/babel.min.js'
+      ]},
+    ];
 
-      async function loadAll(){
-        await loadOne(deps[0].urls, deps[0].name);            // tailwind (optional)
-        const ok1 = await loadOne(deps[1].urls, deps[1].name); // react
-        const ok2 = ok1 && await loadOne(deps[2].urls, deps[2].name); // react-dom
-        const ok2b = ok2 && await loadOne(deps[3].urls, deps[3].name); // prop-types
-        const ok3 = ok2b && await loadOne(deps[4].urls, deps[4].name); // recharts
-        const ok4 = await loadOne(deps[5].urls, deps[5].name); // babel
-        return ok1 && ok2 && ok2b && ok3 && ok4;
-      }
+    function loadOne(urls, label){
+      return new Promise((resolve)=>{
+        let i=0;
+        const tryNext=()=>{
+          if(i>=urls.length){ showErr('Failed to load: '+label+' (all CDNs)'); resolve(false); return; }
+          const url = urls[i++];
+          const s = document.createElement('script');
+          s.src = url; s.crossOrigin = 'anonymous';
+          s.onload = ()=>resolve(true);
+          s.onerror = ()=>{ showErr('Failed to load: '+url); tryNext(); };
+          document.head.appendChild(s);
+        };
+        tryNext();
+      });
+    }
 
-      async function boot(){
-        const ok = await loadAll();
-        if(!ok){ showErr('Dependencies failed to load. Check network/CDN.'); return; }
-        if(!(window.React && window.ReactDOM && window.Babel)){
-          showErr('Some globals missing after load (React/ReactDOM/Babel).'); return;
-        }
-        try{
-          const src = document.getElementById('app-jsx').textContent;
-          const out = window.Babel.transform(src, { presets: ['env','react'] }).code;
-          (new Function('React','ReactDOM','Recharts','showErr', out))(window.React, window.ReactDOM, window.Recharts, showErr);
-        }catch(err){
-          showErr(err && err.stack ? err.stack : err);
-        }
+    async function loadAll(){
+      // Tailwind は“発火して放置”でOK（読み込めなくても続行）
+      loadTailwindOptional();
+
+      const ok1  = await loadOne(deps[0].urls, deps[0].name); // react
+      const ok2  = ok1  && await loadOne(deps[1].urls, deps[1].name); // react-dom
+      const ok2b = ok2  && await loadOne(deps[2].urls, deps[2].name); // prop-types
+      const ok3  = ok2b && await loadOne(deps[3].urls, deps[3].name); // recharts
+      const ok4  =            await loadOne(deps[4].urls, deps[4].name); // babel
+      return ok1 && ok2 && ok2b && ok3 && ok4;
+    }
+
+    async function boot(){
+      const ok = await loadAll();
+      if(!ok){ showErr('Dependencies failed to load. Check network/CDN.'); return; }
+      if(!(window.React && window.ReactDOM && window.Babel)){
+        showErr('Some globals missing after load (React/ReactDOM/Babel).'); return;
       }
+      try{
+        const src = document.getElementById('app-jsx').textContent;
+        const out = window.Babel.transform(src, { presets: ['env','react'] }).code;
+        (new Function('React','ReactDOM','Recharts','showErr', out))(window.React, window.ReactDOM, window.Recharts, showErr);
+      }catch(err){
+        showErr(err && err.stack ? err.stack : err);
+      }
+    }
 
       boot();
     })();
