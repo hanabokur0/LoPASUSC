@@ -5,30 +5,7 @@
   <title>LoPAS Bank-AFHI – Lending Readiness Scoring</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
 
-<!-- Tailwind (optional) -->
-<script src="https://cdn.tailwindcss.com"
-        crossorigin="anonymous"
-        onerror="showErr('Failed to load: '+this.src)"></script>
-
-<!-- React 18.2.0 UMD -->
-<script src="https://unpkg.com/react@18.2.0/umd/react.production.min.js"
-        crossorigin="anonymous"
-        onerror="showErr('Failed to load: '+this.src)"></script>
-<script src="https://unpkg.com/react-dom@18.2.0/umd/react-dom.production.min.js"
-        crossorigin="anonymous"
-        onerror="showErr('Failed to load: '+this.src)"></script>
-
-<!-- Recharts UMD -->
-<script src="https://cdn.jsdelivr.net/npm/recharts@2.15.4/umd/Recharts.min.js"
-        crossorigin="anonymous"
-        onerror="showErr('Failed to load: '+this.src)"></script>
-
-<!-- Babel Standalone -->
-<script src="https://unpkg.com/@babel/standalone@7.26.0/babel.min.js"
-        crossorigin="anonymous"
-        onerror="showErr('Failed to load: '+this.src)"></script>
-
-  <!-- errbox 用の簡易スタイル -->
+  <!-- errbox style -->
   <style>
     #errbox{
       position:fixed;left:8px;bottom:8px;max-width:95%;
@@ -42,30 +19,123 @@
   <div id="root"></div>
   <div id="errbox" style="display:none"></div>
 
-  <!-- 画面にランタイムエラーを出す -->
+  <!-- Error display helpers -->
   <script>
     const box = document.getElementById('errbox');
     function showErr(msg){
       if(!box) return;
       box.style.display='block';
-      box.innerHTML = '<b>Runtime error</b><pre>'+msg+'</pre>';
+      box.innerHTML = '<b>Runtime error</b><pre>'+String(msg)+'</pre>';
     }
     window.addEventListener('error', e => showErr((e.message||'')+'\n'+(e.filename||'')+':'+(e.lineno||'')));
-    window.addEventListener('unhandledrejection', e => showErr('Promise: '+(e.reason&&e.reason.message?e.reason.message:e.reason)));
+    window.addEventListener('unhandledrejection', e => showErr('Promise: '+(e.reason&&e.reason.stack?e.reason.stack:(e.reason&&e.reason.message?e.reason.message:e.reason))));
   </script>
 
-  <!-- JSX (Babel変換)。重要：data-presets="env,react" -->
-  <script type="text/babel" data-presets="env,react">
-    // ライブラリの存在チェック（throwしない）
-    if (!window.Recharts) {
-      console.warn("Recharts UMD not loaded yet.");
-      showErr("Recharts UMD not loaded. Check the CDN line or network.");
-    }
+  <!-- Dependency dynamic loader with fallbacks -->
+  <script>
+    (function(){
+      const deps = [
+        { name:'tailwind', urls:[
+          'https://cdn.jsdelivr.net/npm/tailwindcss@3.4.13/dist/tailwind.min.js',
+          'https://unpkg.com/tailwindcss@3.4.13/dist/tailwind.min.js'
+        ]},
+        { name:'react', urls:[
+          'https://cdn.jsdelivr.net/npm/react@18.2.0/umd/react.production.min.js',
+          'https://unpkg.com/react@18.2.0/umd/react.production.min.js'
+        ]},
+        { name:'react-dom', urls:[
+          'https://cdn.jsdelivr.net/npm/react-dom@18.2.0/umd/react-dom.production.min.js',
+          'https://unpkg.com/react-dom@18.2.0/umd/react-dom.production.min.js'
+        ]},
+        { name:'recharts', urls:[
+          'https://cdn.jsdelivr.net/npm/recharts@2.15.4/umd/Recharts.min.js',
+          'https://unpkg.com/recharts@2.15.4/umd/Recharts.min.js'
+        ]},
+        { name:'babel', urls:[
+          'https://cdn.jsdelivr.net/npm/@babel/standalone@7.26.0/babel.min.js',
+          'https://unpkg.com/@babel/standalone@7.26.0/babel.min.js'
+        ]},
+      ];
 
+      function loadOne(urls, resolveName){
+        return new Promise((resolve)=>{
+          let i=0;
+          const tryNext=()=>{
+            if(i>=urls.length){ showErr('Failed to load: '+resolveName+' (all CDNs)'); resolve(false); return; }
+            const url = urls[i++];
+            const s = document.createElement('script');
+            s.src=url; s.crossOrigin='anonymous';
+            s.onload=()=>resolve(true);
+            s.onerror=()=>{ showErr('Failed to load: '+url); tryNext(); };
+            document.head.appendChild(s);
+          };
+          tryNext();
+        });
+      }
+
+      async function loadAll(){
+        // 順序必須: react -> react-dom -> recharts -> babel
+        await loadOne(deps[0].urls, deps[0].name); // tailwind (任意)
+        const ok1 = await loadOne(deps[1].urls, deps[1].name);
+        const ok2 = ok1 && await loadOne(deps[2].urls, deps[2].name);
+        const ok3 = ok2 && await loadOne(deps[3].urls, deps[3].name);
+        const ok4 = await loadOne(deps[4].urls, deps[4].name);
+        return ok1 && ok2 && ok3 && ok4;
+      }
+
+      async function boot(){
+        const ok = await loadAll();
+        if(!ok){ showErr('Dependencies failed to load. Check network/CDN.'); return; }
+        if(!(window.React && window.ReactDOM && window.Babel)){
+          showErr('Some globals missing after load (React/ReactDOM/Babel).'); return;
+        }
+        // JSXを同一オリジン内で変換 → 実行（クロスオリジンの Script error を回避）
+        try{
+          const src = document.getElementById('app-jsx').textContent;
+          const out = window.Babel.transform(src, { presets: ['env','react'] }).code;
+          // Rechartsがなくても落ちないように第4引数で渡す（undefined可）
+          (new Function('React','ReactDOM','Recharts','showErr', out))(window.React, window.ReactDOM, window.Recharts, showErr);
+        }catch(err){
+          showErr(err && err.stack ? err.stack : err);
+        }
+      }
+
+      boot();
+    })();
+  </script>
+
+  <!-- =================  JSX SOURCE (same-origin)  ================= -->
+  <script type="text/plain" id="app-jsx">
     const { useMemo, useState } = React;
-    const {
-      Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer
-    } = window.Recharts || {};
+
+    // Recharts が無い/壊れている場合のフェイルセーフUI
+    function ChartOrFallback({ scores }) {
+      if (!window.Recharts
+          || !window.Recharts.ResponsiveContainer
+          || !window.Recharts.RadarChart) {
+        return (
+          <div className="rounded-2xl border p-4 bg-yellow-50">
+            <p className="font-medium">Chart library failed to load.</p>
+            <p className="text-sm text-gray-700">Network/CDN を確認してください（Recharts）。</p>
+          </div>
+        );
+      }
+      const { ResponsiveContainer, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis } = window.Recharts;
+      return (
+        <div className="h-80 w-full rounded-2xl border p-2">
+          <div style={{width:'100%',height:'100%'}}>
+            <ResponsiveContainer width="100%" height="100%">
+              <RadarChart data={scores}>
+                <PolarGrid />
+                <PolarAngleAxis dataKey="key" />
+                <PolarRadiusAxis angle={30} domain={[0, 100]} />
+                <Radar name="Bank-AFHI" dataKey="value" stroke="#000" fill="#000" fillOpacity={0.15} />
+              </RadarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      );
+    }
 
     function App() {
       const [mode, setMode] = useState("bank");
@@ -103,7 +173,7 @@
       function scoreTransparency() {
         const audited = inputs.audited ? 100 : 40;
         const quarter = inputs.quarterlyDisclosure ? 100 : 50;
-        const clarity = clamp01(inputs.useOfFundsClarityPct / 100) * 100;
+        the clarity = clamp01(inputs.useOfFundsClarityPct / 100) * 100;
         const aiGov = inputs.aiPolicyAndCompliance ? 100 : 60;
         return 0.35 * audited + 0.25 * quarter + 0.25 * clarity + 0.15 * aiGov;
       }
@@ -145,6 +215,14 @@
       const level = bankAFHI >= 75 ? "LOW RISK (Eligible)" :
                     bankAFHI >= 50 ? "CONDITIONAL (Collateral/Guarantee)" :
                     "HIGH RISK (Decline)";
+
+      const scores = [
+        { key: "Cash Flow", value: scoreCashFlowResilience() },
+        { key: "Diversification", value: scoreRiskDiversification() },
+        { key: "Transparency", value: scoreTransparency() },
+        { key: "Durable Earnings", value: scoreDurableEarnings() },
+        { key: "Social Fit", value: scoreSocialFit() },
+      ];
 
       return (
         <div className="min-h-screen px-6 py-8 max-w-5xl mx-auto">
@@ -230,24 +308,7 @@
               </div>
             </div>
 
-            <div className="h-80 w-full rounded-2xl border p-2">
-              <div id="chart" style={{width:'100%',height:'100%'}}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <RadarChart data={[
-                    { key: "Cash Flow", value: scoreCashFlowResilience() },
-                    { key: "Diversification", value: scoreRiskDiversification() },
-                    { key: "Transparency", value: scoreTransparency() },
-                    { key: "Durable Earnings", value: scoreDurableEarnings() },
-                    { key: "Social Fit", value: scoreSocialFit() },
-                  ]}>
-                    <PolarGrid />
-                    <PolarAngleAxis dataKey="key" />
-                    <PolarRadiusAxis angle={30} domain={[0, 100]} />
-                    <Radar name="Bank-AFHI" dataKey="value" stroke="#000" fill="#000" fillOpacity={0.15} />
-                  </RadarChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
+            <ChartOrFallback scores={scores} />
           </section>
 
           <footer className="mt-10 text-xs text-gray-500">
@@ -285,7 +346,7 @@
     }
     function Row({ label, value, big=false }) {
       return (
-        <div className={`flex items-baseline justify-between py-1 ${big ? 'text-lg font-semibold' : ''}`}>
+        <div className={'flex items-baseline justify-between py-1 ' + (big ? 'text-lg font-semibold' : '')}>
           <span className="text-sm text-gray-600">{label}</span>
           <span>{value}</span>
         </div>
@@ -295,8 +356,10 @@
       return <p className="text-xs text-gray-500">{children}</p>;
     }
 
+    // mount
     const root = ReactDOM.createRoot(document.getElementById('root'));
     root.render(<App />);
   </script>
+  <!-- =================  /JSX SOURCE  ================= -->
 </body>
 </html>
