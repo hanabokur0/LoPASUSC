@@ -4,17 +4,27 @@
   <meta charset="utf-8" />
   <title>LoPAS Bank-AFHI – Lending Readiness Scoring</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+
   <!-- Tailwind (optional) -->
   <script src="https://cdn.tailwindcss.com"></script>
+
   <!-- React 18.2.0 UMD -->
-  <script src="https://unpkg.com/react@18.2.0/umd/react.production.min.js"></script>
-  <script src="https://unpkg.com/react-dom@18.2.0/umd/react-dom.production.min.js"></script>
-  <!-- Recharts UMD (version pinned) -->
- <script src="https://esm.sh/recharts@2.10.4/umd/Recharts.min.js"></script>
+  <script src="https://unpkg.com/react@18.2.0/umd/react.production.min.js" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/react-dom@18.2.0/umd/react-dom.production.min.js" crossorigin="anonymous"></script>
+
+  <!-- Recharts（jsDelivr推奨 / UMD）-->
+  <script src="https://cdn.jsdelivr.net/npm/recharts@2.15.4/umd/Recharts.min.js" crossorigin="anonymous"></script>
+
   <!-- Babel Standalone -->
-  <script src="https://unpkg.com/@babel/standalone@7.26.0/babel.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.26.0/babel.min.js" crossorigin="anonymous"></script>
+
+  <!-- errbox 用の簡易スタイル -->
   <style>
-    #errbox{position:fixed;left:8px;bottom:8px;max-width:95%;background:#fee;border:1px solid #f99;color:#600;padding:8px;border-radius:8px;font:12px/1.4 system-ui,Segoe UI,Arial}
+    #errbox{
+      position:fixed;left:8px;bottom:8px;max-width:95%;
+      background:#fee;border:1px solid #f99;color:#600;
+      padding:8px;border-radius:8px;font:12px/1.4 system-ui,Segoe UI,Arial
+    }
     #errbox pre{white-space:pre-wrap;margin:0}
   </style>
 </head>
@@ -22,22 +32,30 @@
   <div id="root"></div>
   <div id="errbox" style="display:none"></div>
 
+  <!-- 画面にランタイムエラーを出す -->
   <script>
-    // ページ上にエラー出す
     const box = document.getElementById('errbox');
-    function showErr(msg){ box.style.display='block'; box.innerHTML = '<b>Runtime error</b><pre>'+msg+'</pre>'; }
-    window.addEventListener('error', e => showErr(e.message+'\\n'+(e.filename||'')+':'+(e.lineno||'') ));
+    function showErr(msg){
+      if(!box) return;
+      box.style.display='block';
+      box.innerHTML = '<b>Runtime error</b><pre>'+msg+'</pre>';
+    }
+    window.addEventListener('error', e => showErr((e.message||'')+'\n'+(e.filename||'')+':'+(e.lineno||'')));
     window.addEventListener('unhandledrejection', e => showErr('Promise: '+(e.reason&&e.reason.message?e.reason.message:e.reason)));
   </script>
 
-  <!-- JSXを変換。重要：data-presets="env,react" -->
+  <!-- JSX (Babel変換)。重要：data-presets="env,react" -->
   <script type="text/babel" data-presets="env,react">
+    // ライブラリの存在チェック（throwしない）
     if (!window.Recharts) {
-      throw new Error("Recharts UMD not loaded. Check CDN URL / version.");
+      console.warn("Recharts UMD not loaded yet.");
+      showErr("Recharts UMD not loaded. Check the CDN line or network.");
     }
 
     const { useMemo, useState } = React;
-    const { Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer } = Recharts;
+    const {
+      Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer
+    } = window.Recharts || {};
 
     function App() {
       const [mode, setMode] = useState("bank");
@@ -62,9 +80,12 @@
         const cust1 = inputs.topCustomerSharePct / 100;
         const custTop3 = inputs.top3CustomersSharePct / 100;
         const customerHHIapprox =
-          10000 * (cust1 ** 2 + (Math.max(0, custTop3 - cust1) / 2) ** 2 + (Math.max(0, custTop3 - cust1) / 2) ** 2 + ((1 - custTop3) ** 2) / 7);
+          10000 * (cust1 ** 2
+            + (Math.max(0, custTop3 - cust1) / 2) ** 2
+            + (Math.max(0, custTop3 - cust1) / 2) ** 2
+            + ((1 - custTop3) ** 2) / 7);
         const fundingHHI = inputs.fundingSourceHHI;
-        const invMap = (hhi) => (1 - clamp01((hhi - 1000) / 4000)) * 100;
+        const invMap = (hhi) => (1 - clamp01((hhi - 1000) / 4000)) * 100; // 1000→良、5000→悪
         const customerScore = invMap(customerHHIapprox);
         const fundingScore = invMap(fundingHHI);
         return 0.6 * customerScore + 0.4 * fundingScore;
@@ -77,7 +98,7 @@
         return 0.35 * audited + 0.25 * quarter + 0.25 * clarity + 0.15 * aiGov;
       }
       function scoreDurableEarnings() {
-        const ltvCacScore = clamp01((inputs.ltvToCac - 1) / 2) * 100;
+        const ltvCacScore = clamp01((inputs.ltvToCac - 1) / 2) * 100; // 1〜3xを0〜100に
         const marginScore = clamp01(inputs.grossMarginPct / 70) * 100;
         const recurScore = clamp01(inputs.contractedRevenuePct / 60) * 100;
         return 0.4 * ltvCacScore + 0.3 * marginScore + 0.3 * recurScore;
