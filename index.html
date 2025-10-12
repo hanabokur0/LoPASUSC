@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ja">
 <head>
   <meta charset="utf-8" />
   <title>LoPAS Bank-AFHI – Lending Readiness Scoring</title>
@@ -7,6 +7,7 @@
 
   <!-- errbox style -->
   <style>
+    body { background:#fff; color:#111827; }
     #errbox{
       position:fixed;left:8px;bottom:8px;max-width:95%;
       background:#fee;border:1px solid #f99;color:#600;
@@ -15,7 +16,7 @@
     #errbox pre{white-space:pre-wrap;margin:0}
   </style>
 </head>
-<body class="bg-white text-gray-900">
+<body>
   <div id="root"></div>
   <div id="errbox" style="display:none"></div>
 
@@ -31,90 +32,90 @@
     window.addEventListener('unhandledrejection', e => showErr('Promise: '+(e.reason&&e.reason.stack?e.reason.stack:(e.reason&&e.reason.message?e.reason.message:e.reason))));
   </script>
 
-<!-- Dependency dynamic loader with fallbacks (react -> react-dom -> prop-types -> recharts -> babel; tailwind optional) -->
-<script>
-  (function(){
-    function loadTailwindOptional(){
-      return new Promise((resolve)=>{
-        const s = document.createElement('script');
-        s.src = 'https://cdn.tailwindcss.com';
-        s.crossOrigin = 'anonymous';
-        s.onload = ()=>resolve(true);
-        s.onerror = ()=>{
-          // ここを showErr から console.warn に変更（UIに出さない）
-          console.warn('Tailwind CDN blocked or failed: https://cdn.tailwindcss.com');
-          resolve(false);
-        };
-        document.head.appendChild(s);
-      });
-    }
-
-    // 必須依存（tailwindは除外）
-    const deps = [
-      { name:'react', urls:[
-        'https://cdn.jsdelivr.net/npm/react@18.2.0/umd/react.production.min.js',
-        'https://unpkg.com/react@18.2.0/umd/react.production.min.js'
-      ]},
-      { name:'react-dom', urls:[
-        'https://cdn.jsdelivr.net/npm/react-dom@18.2.0/umd/react-dom.production.min.js',
-        'https://unpkg.com/react-dom@18.2.0/umd/react-dom.production.min.js'
-      ]},
-      { name:'prop-types', urls:[
-        'https://cdn.jsdelivr.net/npm/prop-types@15.8.1/prop-types.min.js',
-        'https://unpkg.com/prop-types@15.8.1/prop-types.min.js'
-      ]},
-      { name:'recharts', urls:[
-        'https://cdn.jsdelivr.net/npm/recharts@2.15.4/umd/Recharts.min.js',
-        'https://unpkg.com/recharts@2.15.4/umd/Recharts.min.js'
-      ]},
-      { name:'babel', urls:[
-        'https://cdn.jsdelivr.net/npm/@babel/standalone@7.26.0/babel.min.js',
-        'https://unpkg.com/@babel/standalone@7.26.0/babel.min.js'
-      ]},
-    ];
-
-    function loadOne(urls, label){
-      return new Promise((resolve)=>{
-        let i=0;
-        const tryNext=()=>{
-          if(i>=urls.length){ showErr('Failed to load: '+label+' (all CDNs)'); resolve(false); return; }
-          const url = urls[i++];
+  <!-- Dependency dynamic loader with fallbacks (react -> react-dom -> prop-types -> recharts -> babel; tailwind optional) -->
+  <script>
+    (function(){
+      // Tailwind は任意（落ちても続行／UIには出さない）
+      function loadTailwindOptional(){
+        return new Promise((resolve)=>{
           const s = document.createElement('script');
-          s.src = url; s.crossOrigin = 'anonymous';
+          s.src = 'https://cdn.tailwindcss.com';
+          s.crossOrigin = 'anonymous';
           s.onload = ()=>resolve(true);
-          s.onerror = ()=>{ showErr('Failed to load: '+url); tryNext(); };
+          s.onerror = ()=>{
+            console.warn('Tailwind CDN blocked or failed: https://cdn.tailwindcss.com');
+            resolve(false);
+          };
           document.head.appendChild(s);
-        };
-        tryNext();
-      });
-    }
-
-    async function loadAll(){
-      // Tailwind は“発火して放置”でOK（読み込めなくても続行）
-      loadTailwindOptional();
-
-      const ok1  = await loadOne(deps[0].urls, deps[0].name); // react
-      const ok2  = ok1  && await loadOne(deps[1].urls, deps[1].name); // react-dom
-      const ok2b = ok2  && await loadOne(deps[2].urls, deps[2].name); // prop-types
-      const ok3  = ok2b && await loadOne(deps[3].urls, deps[3].name); // recharts
-      const ok4  =            await loadOne(deps[4].urls, deps[4].name); // babel
-      return ok1 && ok2 && ok2b && ok3 && ok4;
-    }
-
-    async function boot(){
-      const ok = await loadAll();
-      if(!ok){ showErr('Dependencies failed to load. Check network/CDN.'); return; }
-      if(!(window.React && window.ReactDOM && window.Babel)){
-        showErr('Some globals missing after load (React/ReactDOM/Babel).'); return;
+        });
       }
-      try{
-        const src = document.getElementById('app-jsx').textContent;
-        const out = window.Babel.transform(src, { presets: ['env','react'] }).code;
-        (new Function('React','ReactDOM','Recharts','showErr', out))(window.React, window.ReactDOM, window.Recharts, showErr);
-      }catch(err){
-        showErr(err && err.stack ? err.stack : err);
+
+      // 必須依存（順序厳守）
+      const deps = [
+        { name:'react', urls:[
+          'https://cdn.jsdelivr.net/npm/react@18.2.0/umd/react.production.min.js',
+          'https://unpkg.com/react@18.2.0/umd/react.production.min.js'
+        ]},
+        { name:'react-dom', urls:[
+          'https://cdn.jsdelivr.net/npm/react-dom@18.2.0/umd/react-dom.production.min.js',
+          'https://unpkg.com/react-dom@18.2.0/umd/react-dom.production.min.js'
+        ]},
+        { name:'prop-types', urls:[
+          'https://cdn.jsdelivr.net/npm/prop-types@15.8.1/prop-types.min.js',
+          'https://unpkg.com/prop-types@15.8.1/prop-types.min.js'
+        ]},
+        { name:'recharts', urls:[
+          'https://cdn.jsdelivr.net/npm/recharts@2.15.4/umd/Recharts.min.js',
+          'https://unpkg.com/recharts@2.15.4/umd/Recharts.min.js'
+        ]},
+        { name:'babel', urls:[
+          'https://cdn.jsdelivr.net/npm/@babel/standalone@7.26.0/babel.min.js',
+          'https://unpkg.com/@babel/standalone@7.26.0/babel.min.js'
+        ]},
+      ];
+
+      function loadOne(urls, label){
+        return new Promise((resolve)=>{
+          let i=0;
+          const tryNext=()=>{
+            if(i>=urls.length){ showErr('Failed to load: '+label+' (all CDNs)'); resolve(false); return; }
+            const url = urls[i++];
+            const s = document.createElement('script');
+            s.src = url; s.crossOrigin = 'anonymous';
+            s.onload = ()=>resolve(true);
+            s.onerror = ()=>{ showErr('Failed to load: '+url); tryNext(); };
+            document.head.appendChild(s);
+          };
+          tryNext();
+        });
       }
-    }
+
+      async function loadAll(){
+        // Tailwind は“発火して放置”でOK（読み込めなくても続行）
+        loadTailwindOptional();
+
+        const ok1  = await loadOne(deps[0].urls, deps[0].name); // react
+        const ok2  = ok1  && await loadOne(deps[1].urls, deps[1].name); // react-dom
+        const ok2b = ok2  && await loadOne(deps[2].urls, deps[2].name); // prop-types
+        const ok3  = ok2b && await loadOne(deps[3].urls, deps[3].name); // recharts
+        const ok4  =            await loadOne(deps[4].urls, deps[4].name); // babel
+        return ok1 && ok2 && ok2b && ok3 && ok4;
+      }
+
+      async function boot(){
+        const ok = await loadAll();
+        if(!ok){ showErr('Dependencies failed to load. Check network/CDN.'); return; }
+        if(!(window.React && window.ReactDOM && window.Babel)){
+          showErr('Some globals missing after load (React/ReactDOM/Babel).'); return;
+        }
+        try{
+          const src = document.getElementById('app-jsx').textContent;
+          const out = window.Babel.transform(src, { presets: ['env','react'] }).code;
+          (new Function('React','ReactDOM','Recharts','showErr', out))(window.React, window.ReactDOM, window.Recharts, showErr);
+        }catch(err){
+          showErr(err && err.stack ? err.stack : err);
+        }
+      }
 
       boot();
     })();
@@ -130,9 +131,9 @@
           || !window.Recharts.ResponsiveContainer
           || !window.Recharts.RadarChart) {
         return (
-          <div className="rounded-2xl border p-4 bg-yellow-50">
-            <p className="font-medium">Chart library failed to load.</p>
-            <p className="text-sm text-gray-700">Network/CDN を確認してください（Recharts）。</p>
+          <div style="border:1px solid #e5e7eb;border-radius:16px;padding:16px;background:#fff">
+            <p style="margin:0 0 4px 0;font-weight:600">Chart library failed to load.</p>
+            <p style="margin:0;font-size:12px;color:#374151">Network/CDN を確認してください（Recharts）。</p>
           </div>
         );
       }
@@ -155,6 +156,7 @@
 
     function App() {
       const [mode, setMode] = useState("bank");
+      const [showDiagrams, setShowDiagrams] = useState(true); // 図解の表示/非表示
       const [inputs, setInputs] = useState({
         monthlyBurnUSD: 120000, cashOnHandUSD: 1800000, revenueGrowthPctYoY: 35,
         topCustomerSharePct: 45, top3CustomersSharePct: 70, fundingSourceHHI: 3200,
@@ -241,21 +243,35 @@
       ];
 
       return (
-        <div className="min-h-screen px-6 py-8 max-w-5xl mx-auto">
-          <header className="mb-6">
-            <h1 className="text-3xl font-bold">LoPAS Bank-AFHI – Lending Readiness Scoring</h1>
-            <p className="text-sm text-gray-600">Client-side, open-source scoring for regional banks & credit unions. Data stays in your browser.</p>
+        <div className="min-h-screen" style={{padding:'32px 24px', maxWidth:960, margin:'0 auto'}}>
+          <header className="mb-6" style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'flex-start'}}>
+            <div>
+              <h1 className="text-3xl font-bold" style={{fontSize:28,fontWeight:800}}>
+                LoPAS Bank-AFHI – Lending Readiness Scoring
+              </h1>
+              <p className="text-sm" style={{fontSize:12,color:'#6b7280'}}>
+                Client-side, open-source scoring for regional banks & credit unions. Data stays in your browser.
+              </p>
+            </div>
+            <button
+              className="text-sm"
+              style={{border:'1px solid #d1d5db',borderRadius:10,padding:'6px 10px',background:'#fff'}}
+              onClick={()=>setShowDiagrams(v=>!v)}
+              aria-label="Toggle diagrams"
+            >
+              {showDiagrams ? '図解を隠す' : '図解を表示'}
+            </button>
           </header>
 
-          <section className="mb-6 flex items-center gap-3">
-            <label className="text-sm font-semibold">Mode</label>
-            <select value={mode} onChange={(e)=>setMode(e.target.value)} className="border rounded px-2 py-1">
+          <section className="mb-6" style={{display:'flex',gap:12,alignItems:'center'}}>
+            <label className="text-sm" style={{fontSize:12,fontWeight:600}}>Mode</label>
+            <select value={mode} onChange={(e)=>setMode(e.target.value)} style="border:1px solid #d1d5db;border-radius:8px;padding:4px 8px">
               <option value="bank">Bank (Lending)</option>
               <option value="investor">Investor (Equity)</option>
             </select>
           </section>
 
-          <div className="grid md:grid-cols-2 gap-6">
+          <div className="grid md:grid-cols-2 gap-6" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:24px">
             <Card title="Financial (Cash Flow Resilience)">
               <NumberInput label="Monthly Burn (USD)" value={inputs.monthlyBurnUSD} onChange={(v)=>set("monthlyBurnUSD", v)} />
               <NumberInput label="Cash on Hand (USD)" value={inputs.cashOnHandUSD} onChange={(v)=>set("cashOnHandUSD", v)} />
@@ -297,10 +313,10 @@
             </Card>
           </div>
 
-          <section className="mt-8 grid md:grid-cols-2 gap-6 items-start">
-            <div className="space-y-3">
-              <h2 className="text-xl font-semibold">Score Summary</h2>
-              <div className="rounded-2xl border p-4">
+          <section className="mt-8" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:24px;margin-top:32px;align-items:start">
+            <div className="space-y-3" style="display:flex;flex-direction:column;gap:12px">
+              <h2 className="text-xl font-semibold" style="font-size:20px;font-weight:700;margin:0">Score Summary</h2>
+              <div className="rounded-2xl border p-4" style="border:1px solid #e5e7eb;border-radius:16px;padding:16px;background:#fff">
                 <Row label="Bank-AFHI" value={`${bankAFHI.toFixed(1)} / 100`} big/>
                 <Row label="Decision" value={level} />
                 <hr className="my-3" />
@@ -310,24 +326,33 @@
                 <Row label="Durable Earnings" value={scoreDurableEarnings().toFixed(0)} />
                 <Row label="Social Fit" value={scoreSocialFit().toFixed(0)} />
               </div>
-              <div className="rounded-2xl border p-4">
-                <h3 className="font-medium mb-2">LoPAS Overlay</h3>
+              <div className="rounded-2xl border p-4" style="border:1px solid #e5e7eb;border-radius:16px;padding:16px;background:#fff">
+                <h3 className="font-medium mb-2" style="margin:0 0 8px 0;font-weight:600">LoPAS Overlay</h3>
                 <Row label="DoQ" value={lopas.doq.toFixed(0)} />
                 <Row label="BCDI" value={lopas.bcdi.toFixed(0)} />
                 <Row label="HRI" value={lopas.hri.toFixed(0)} />
                 <Row label="SCI (inverted)" value={lopas.sci.toFixed(0)} />
                 <Row label="TRS" value={lopas.trs.toFixed(0)} />
               </div>
-              <div className="flex gap-3">
-                <button className="px-3 py-2 rounded-xl border" onClick={() => window.print()}>Print / Save PDF</button>
-                <button className="px-3 py-2 rounded-xl border" onClick={() => navigator.clipboard.writeText(JSON.stringify({ mode, inputs }, null, 2))}>Copy JSON</button>
+              <div className="flex gap-3" style="display:flex;gap:12px">
+                <button style="padding:8px 12px;border:1px solid #e5e7eb;border-radius:12px;background:#fff" onClick={() => window.print()}>Print / Save PDF</button>
+                <button style="padding:8px 12px;border:1px solid #e5e7eb;border-radius:12px;background:#fff" onClick={() => navigator.clipboard.writeText(JSON.stringify({ mode, inputs }, null, 2))}>Copy JSON</button>
               </div>
             </div>
 
             <ChartOrFallback scores={scores} />
           </section>
 
-          <footer className="mt-10 text-xs text-gray-500">
+          {showDiagrams && (
+            <section style={{marginTop:32, display:'grid', gap:16}}>
+              <h2 style={{fontSize:18, fontWeight:600}}>図解（note用）</h2>
+              <DiagramScoreBands />
+              <DiagramOverlayFlow />
+              <DiagramWorkflow />
+            </section>
+          )}
+
+          <footer className="mt-10 text-xs" style="font-size:12px;color:#6b7280;margin-top:40px">
             <p>© {new Date().getFullYear()} LoPAS – Open-source under MIT License. No data leaves your browser.</p>
           </footer>
         </div>
@@ -336,40 +361,153 @@
 
     function Card({ title, children }) {
       return (
-        <div className="rounded-2xl border p-4">
-          <h3 className="font-semibold mb-3">{title}</h3>
-          <div className="space-y-3">{children}</div>
+        <div className="rounded-2xl border p-4" style="border:1px solid #e5e7eb;border-radius:16px;padding:16px;background:#fff">
+          <h3 className="font-semibold mb-3" style="margin:0 0 12px 0;font-weight:600">{title}</h3>
+          <div className="space-y-3" style="display:flex;flex-direction:column;gap:12px">{children}</div>
         </div>
       );
     }
     function NumberInput({ label, value, onChange, step=1 }) {
       return (
-        <label className="flex items-center justify-between gap-3">
-          <span className="text-sm">{label}</span>
+        <label className="flex items-center justify-between gap-3" style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+          <span className="text-sm" style="font-size:12px">{label}</span>
           <input type="number" step={step} value={value}
                  onChange={(e)=>onChange(parseFloat(e.target.value || "0"))}
-                 className="border rounded px-2 py-1 w-40 text-right" />
+                 style="border:1px solid #e5e7eb;border-radius:8px;padding:4px 8px;width:160px;text-align:right" />
         </label>
       );
     }
     function Toggle({ label, value, onChange }) {
       return (
-        <label className="flex items-center justify-between gap-3">
-          <span className="text-sm">{label}</span>
+        <label className="flex items-center justify-between gap-3" style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+          <span className="text-sm" style="font-size:12px">{label}</span>
           <input type="checkbox" checked={value} onChange={(e)=>onChange(e.target.checked)} />
         </label>
       );
     }
     function Row({ label, value, big=false }) {
       return (
-        <div className={'flex items-baseline justify-between py-1 ' + (big ? 'text-lg font-semibold' : '')}>
-          <span className="text-sm text-gray-600">{label}</span>
+        <div className={`flex items-baseline justify-between py-1 ${big ? 'text-lg font-semibold' : ''}`} style="display:flex;align-items:baseline;justify-content:space-between;padding:4px 0">
+          <span className="text-sm" style="font-size:12px;color:#6b7280">{label}</span>
           <span>{value}</span>
         </div>
       );
     }
     function Hint({ children }) {
-      return <p className="text-xs text-gray-500">{children}</p>;
+      return <p className="text-xs" style={{fontSize:12,color:'#6b7280',margin:0}}>{children}</p>;
+    }
+
+    /* ===== 図解：3コンポーネント ===== */
+    function DiagramScoreBands(){
+      return (
+        <div style={{border:'1px solid #e5e7eb', borderRadius:16, padding:16, background:'#fff'}}>
+          <h3 style={{margin:'0 0 8px 0', fontSize:16, fontWeight:600}}>判定ライン（スコア帯）</h3>
+          <svg viewBox="0 0 640 120" width="100%" height="120" role="img" aria-label="Score bands">
+            <defs>
+              <linearGradient id="gradGreen" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stopColor="#1db954"/><stop offset="100%" stopColor="#15a54a"/>
+              </linearGradient>
+              <linearGradient id="gradYellow" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stopColor="#ffd166"/><stop offset="100%" stopColor="#ffbe3b"/>
+              </linearGradient>
+              <linearGradient id="gradRed" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stopColor="#ef476f"/><stop offset="100%" stopColor="#d93761"/>
+              </linearGradient>
+            </defs>
+
+            <rect x="0"   y="40" width="320" height="24" fill="url(#gradRed)"/>
+            <rect x="320" y="40" width="160" height="24" fill="url(#gradYellow)"/>
+            <rect x="480" y="40" width="160" height="24" fill="url(#gradGreen)"/>
+
+            {Array.from({length:11}).map((_,i)=>(
+              <g key={i}>
+                <line x1={i*64} y1="36" x2={i*64} y2="68" stroke="#999" strokeWidth="0.5"/>
+                <text x={i*64} y="28" textAnchor="middle" fontSize="10" fill="#555">{i*10}</text>
+              </g>
+            ))}
+
+            <text x="80"  y="95" textAnchor="middle" fontSize="12" fill="#fff" fontWeight="bold">HIGH RISK（Decline）0–49.9</text>
+            <text x="400" y="95" textAnchor="middle" fontSize="12" fill="#3b2e00" fontWeight="bold">CONDITIONAL（条件付）50–74.9</text>
+            <text x="560" y="95" textAnchor="middle" fontSize="12" fill="#fff" fontWeight="bold">LOW RISK（Eligible）75–100</text>
+          </svg>
+          <p style={{fontSize:12, color:'#666', margin:0}}>
+            75点以上は実行、50–74.9点は担保/保証/コベナンツで条件付与、49.9点以下は見送りの目安。
+          </p>
+        </div>
+      );
+    }
+
+    function DiagramOverlayFlow(){
+      return (
+        <div style={{border:'1px solid #e5e7eb', borderRadius:16, padding:16, background:'#fff'}}>
+          <h3 style={{margin:'0 0 8px 0', fontSize:16, fontWeight:600}}>LoPAS Overlay の使いどころ</h3>
+          <svg viewBox="0 0 760 180" width="100%" height="180" role="img" aria-label="Overlay flow">
+            <rect x="20" y="30" width="200" height="60" rx="10" fill="#eef2ff" stroke="#c7d2fe"/>
+            <text x="120" y="58" textAnchor="middle" fontSize="13" fill="#1f2937">Bank-AFHI</text>
+            <text x="120" y="76" textAnchor="middle" fontSize="11" fill="#374151">（5本柱の加重平均）</text>
+
+            <rect x="540" y="30" width="200" height="60" rx="10" fill="#ecfdf5" stroke="#a7f3d0"/>
+            <text x="640" y="58" textAnchor="middle" fontSize="13" fill="#065f46">判定：実行/条件付/見送り</text>
+            <text x="640" y="76" textAnchor="middle" fontSize="11" fill="#064e3b">（75 / 50 / 49.9）</text>
+
+            <rect x="300" y="24" width="160" height="72" rx="10" fill="#fff7ed" stroke="#fed7aa"/>
+            <text x="380" y="52" textAnchor="middle" fontSize="13" fill="#7c2d12">スコア 60〜75 付近？</text>
+            <text x="380" y="70" textAnchor="middle" fontSize="11" fill="#7c2d12">→ Overlay を確認</text>
+
+            <path d="M220,60 L300,60" stroke="#888" strokeWidth="2" markerEnd="url(#arrow)"/>
+            <path d="M460,60 L540,60" stroke="#888" strokeWidth="2" markerEnd="url(#arrow)"/>
+
+            <rect x="270" y="110" width="70" height="50" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/>
+            <text x="305" y="138" textAnchor="middle" fontSize="11" fill="#334155">HRI</text>
+
+            <rect x="350" y="110" width="70" height="50" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/>
+            <text x="385" y="138" textAnchor="middle" fontSize="11" fill="#334155">SCI</text>
+
+            <rect x="430" y="110" width="70" height="50" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/>
+            <text x="465" y="138" textAnchor="middle" fontSize="11" fill="#334155">TRS</text>
+
+            <defs>
+              <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+                <path d="M0,0 L9,3 L0,6 z" fill="#888"/>
+              </marker>
+            </defs>
+          </svg>
+          <p style={{fontSize:12, color:'#666', margin:0}}>
+            境界スコア（例：60–75）のとき、HRI/SCI/TRS（＋DoQ/BCDI）の“回復力”を見て条件強度を調整。
+          </p>
+        </div>
+      );
+    }
+
+    function DiagramWorkflow(){
+      return (
+        <div style={{border:'1px solid #e5e7eb', borderRadius:16, padding:16, background:'#fff'}}>
+          <h3 style={{margin:'0 0 8px 0', fontSize:16, fontWeight:600}}>利用フロー</h3>
+          <svg viewBox="0 0 760 140" width="100%" height="140" role="img" aria-label="Workflow">
+            {[
+              {x:40,  title:'入力', desc:'財務・集中・開示などを入力'},
+              {x:240, title:'可視化', desc:'レーダーで弱点を把握'},
+              {x:440, title:'判定', desc:'AFHIで実行/条件付/見送り'},
+              {x:640, title:'エクスポート', desc:'PDF/JSONで保存・共有'}
+            ].map((s,i)=>(
+              <g key={i}>
+                <rect x={s.x} y={30} width="140" height="60" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
+                <text x={s.x+70} y="56" textAnchor="middle" fontSize="13" fill="#111827">{s.title}</text>
+                <text x={s.x+70} y="74" textAnchor="middle" fontSize="10" fill="#4b5563">{s.desc}</text>
+                {i<3 && <path d={`M ${s.x+140} 60 L ${s.x+170} 60`} stroke="#94a3b8" strokeWidth="2" markerEnd="url(#arrow2)"/>}
+              </g>
+            ))}
+            <defs>
+              <marker id="arrow2" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+                <path d="M0,0 L9,3 L0,6 z" fill="#94a3b8"/>
+              </marker>
+            </defs>
+          </svg>
+          <p style={{fontSize:12, color:'#666', margin:0}}>
+            ブラウザのみで動作。データは外部送信されません（オフライン利用可）。
+          </p>
+        </div>
+      );
     }
 
     // mount
