@@ -173,7 +173,7 @@
       function scoreTransparency() {
         const audited = inputs.audited ? 100 : 40;
         const quarter = inputs.quarterlyDisclosure ? 100 : 50;
-        const the clarity = clamp01(inputs.useOfFundsClarityPct / 100) * 100;
+        const clarity = clamp01(inputs.useOfFundsClarityPct / 100) * 100;
         const aiGov = inputs.aiPolicyAndCompliance ? 100 : 60;
         return 0.35 * audited + 0.25 * quarter + 0.25 * clarity + 0.15 * aiGov;
       }
