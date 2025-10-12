@@ -1,0 +1,284 @@
+import React, { useMemo, useState } from "react";
+import { Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer } from "recharts";
+
+// LoPAS Bank-AFHI – client-only MVP
+// Publishable on GitHub Pages / Vercel as a single-page app
+// Privacy-first: no server, no tracking; all data stays in the browser
+
+export default function App() {
+  // --- Modes ---------------------------------------------------------------
+  const [mode, setMode] = useState<"bank" | "investor">("bank");
+
+  // --- Inputs -------------------------------------------------------------
+  const [inputs, setInputs] = useState({
+    // Financial
+    monthlyBurnUSD: 120000, // monthly net cash outflow (positive number)
+    cashOnHandUSD: 1800000, // liquid runway base
+    revenueGrowthPctYoY: 35, // %
+
+    // Concentration
+    topCustomerSharePct: 45, // % of revenue from top 1 customer
+    top3CustomersSharePct: 70, // % from top 3 customers
+    fundingSourceHHI: 3200, // Herfindahl index based on funding share by investor
+
+    // Transparency / Governance
+    audited: true,
+    quarterlyDisclosure: true,
+    useOfFundsClarityPct: 80, // % of spend mapped to R&D/Go-To-Market/Ops
+    aiPolicyAndCompliance: true, // AI governance policy present
+
+    // Durable earnings & product health
+    ltvToCac: 2.6, // ratio
+    grossMarginPct: 68, // %
+    contractedRevenuePct: 40, // % of revenue that is contracted/recurring
+
+    // Social / Institutional fit
+    regulationAligned: true, // GDPR/個人情報/AI指針等の整合
+    ecosystemLinksScore: 60, // 0-100 (university/自治体/協業 実績)
+
+    // LoPAS cognitive/operational risk add-ons (optional slider)
+    doqLeadership: 5.2, // avg question density 0-8
+    bcdiCoveragePct: 68, // risk case coverage %
+    hriHours: 48, // hours to publish corrective plan after incident
+    sciRiskScore: 45, // 0-100 lower is better
+    trsRecoveryDrills: true, // have tested drills in last 6 months
+  });
+
+  const set = (k: string, v: any) => setInputs((s) => ({ ...s, [k]: v }));
+
+  // --- Scoring functions --------------------------------------------------
+  // Normalizers map raw inputs to 0..100
+  const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+
+  // 1) CashFlowResilience (30%) => runway + growth
+  //   runwayMonths = cashOnHand / monthlyBurn; 18+ months = 100, 0 months = 0
+  //   revenue growth 30%+ boosts resilience; 0% growth gives no boost
+  function scoreCashFlowResilience() {
+    const runwayMonths = inputs.monthlyBurnUSD > 0 ? inputs.cashOnHandUSD / inputs.monthlyBurnUSD : 24;
+    const runwayScore = clamp01(runwayMonths / 18) * 100; // 18m = 100
+    const growthScore = clamp01(inputs.revenueGrowthPctYoY / 30) * 100; // 30% = 100
+    return 0.7 * runwayScore + 0.3 * growthScore; // weighted within subscore
+  }
+
+  // 2) RiskDiversification (25%) => customer & funding concentration (lower is better)
+  //   HHI scale: 10000 worst(monopoly), <1500 good. We map to 0..100 inversely.
+  function scoreRiskDiversification() {
+    const cust1 = inputs.topCustomerSharePct / 100;
+    const custTop3 = inputs.top3CustomersSharePct / 100;
+    const customerHHIapprox = 10000 * (cust1 ** 2 + (Math.max(0, custTop3 - cust1) / 2) ** 2 + (Math.max(0, custTop3 - cust1) / 2) ** 2 + (1 - custTop3) ** 2 / 7); // heuristic approx
+    const fundingHHI = inputs.fundingSourceHHI; // already 0..10000
+    const invMap = (hhi: number) => (1 - clamp01((hhi - 1000) / 4000)) * 100; // 1000→~100, 5000→0
+    const customerScore = invMap(customerHHIapprox);
+    const fundingScore = invMap(fundingHHI);
+    return 0.6 * customerScore + 0.4 * fundingScore;
+  }
+
+  // 3) Transparency (20%) => audits, quarterlies, clarity, AI policy
+  function scoreTransparency() {
+    const audited = inputs.audited ? 100 : 40;
+    const quarter = inputs.quarterlyDisclosure ? 100 : 50;
+    const clarity = clamp01(inputs.useOfFundsClarityPct / 100) * 100;
+    const aiGov = inputs.aiPolicyAndCompliance ? 100 : 60;
+    return 0.35 * audited + 0.25 * quarter + 0.25 * clarity + 0.15 * aiGov;
+  }
+
+  // 4) DurableEarnings (15%) => LTV/CAC, margin, recurring rev
+  function scoreDurableEarnings() {
+    const ltvCacScore = clamp01((inputs.ltvToCac - 1) / 2) * 100; // 1x→0, 3x→100
+    const marginScore = clamp01(inputs.grossMarginPct / 70) * 100; // 70%→100
+    const recurScore = clamp01(inputs.contractedRevenuePct / 60) * 100; // 60%→100
+    return 0.4 * ltvCacScore + 0.3 * marginScore + 0.3 * recurScore;
+  }
+
+  // 5) SocialFit (10%) => regulation fit + ecosystem ties
+  function scoreSocialFit() {
+    const reg = inputs.regulationAligned ? 100 : 50;
+    const eco = clamp01(inputs.ecosystemLinksScore / 100) * 100;
+    return 0.6 * reg + 0.4 * eco;
+  }
+
+  // Optional LoPAS overlay (not part of Bank-AFHI core but shown as diagnostics)
+  function overlayLoPAS() {
+    const doq = clamp01(inputs.doqLeadership / 8) * 100; // 0..8 scale
+    const bcdi = clamp01(inputs.bcdiCoveragePct / 100) * 100;
+    const hri = (inputs.hriHours <= 72 ? (1 - inputs.hriHours / 72) : 0) * 100; // faster is better
+    const sci = 100 - clamp01(inputs.sciRiskScore / 100) * 100; // lower risk = higher score
+    const trs = inputs.trsRecoveryDrills ? 100 : 50;
+    return { doq, bcdi, hri, sci, trs };
+  }
+
+  const cashFlowResilience = useMemo(scoreCashFlowResilience, [inputs]);
+  const riskDiversification = useMemo(scoreRiskDiversification, [inputs]);
+  const transparency = useMemo(scoreTransparency, [inputs]);
+  const durableEarnings = useMemo(scoreDurableEarnings, [inputs]);
+  const socialFit = useMemo(scoreSocialFit, [inputs]);
+  const lopas = useMemo(overlayLoPAS, [inputs]);
+
+  const bankAFHI = useMemo(() => {
+    return (
+      0.30 * cashFlowResilience +
+      0.25 * riskDiversification +
+      0.20 * transparency +
+      0.15 * durableEarnings +
+      0.10 * socialFit
+    );
+  }, [cashFlowResilience, riskDiversification, transparency, durableEarnings, socialFit]);
+
+  const level = bankAFHI >= 75 ? "LOW RISK (Eligible)" : bankAFHI >= 50 ? "CONDITIONAL (Collateral/Guarantee)" : "HIGH RISK (Decline)";
+
+  // --- UI -----------------------------------------------------------------
+  return (
+    <div className="min-h-screen bg-white text-gray-900 px-6 py-8 max-w-5xl mx-auto">
+      <header className="mb-6">
+        <h1 className="text-3xl font-bold">LoPAS Bank-AFHI – Lending Readiness Scoring</h1>
+        <p className="text-sm text-gray-600">Client-side, open-source scoring for regional banks & credit unions. Data stays in your browser.</p>
+      </header>
+
+      <section className="mb-6 flex items-center gap-3">
+        <label className="text-sm font-semibold">Mode</label>
+        <select value={mode} onChange={(e) => setMode(e.target.value as any)} className="border rounded px-2 py-1">
+          <option value="bank">Bank (Lending)</option>
+          <option value="investor">Investor (Equity)</option>
+        </select>
+      </section>
+
+      <div className="grid md:grid-cols-2 gap-6">
+        {/* Financial */}
+        <Card title="Financial (Cash Flow Resilience)">
+          <NumberInput label="Monthly Burn (USD)" value={inputs.monthlyBurnUSD} onChange={(v)=>set("monthlyBurnUSD", v)} />
+          <NumberInput label="Cash on Hand (USD)" value={inputs.cashOnHandUSD} onChange={(v)=>set("cashOnHandUSD", v)} />
+          <NumberInput label="Revenue Growth YoY (%)" value={inputs.revenueGrowthPctYoY} onChange={(v)=>set("revenueGrowthPctYoY", v)} />
+          <Hint>18+ months runway and ≥30% YoY growth map near 100.</Hint>
+        </Card>
+
+        {/* Concentration */}
+        <Card title="Risk Diversification (Customer & Funding)">
+          <NumberInput label="Top Customer Share (%)" value={inputs.topCustomerSharePct} onChange={(v)=>set("topCustomerSharePct", v)} />
+          <NumberInput label="Top 3 Customers Share (%)" value={inputs.top3CustomersSharePct} onChange={(v)=>set("top3CustomersSharePct", v)} />
+          <NumberInput label="Funding Source HHI (0-10000)" value={inputs.fundingSourceHHI} onChange={(v)=>set("fundingSourceHHI", v)} />
+          <Hint>Lower HHI is better. &lt;1500 is considered well diversified.</Hint>
+        </Card>
+
+        {/* Transparency */}
+        <Card title="Transparency & Governance">
+          <Toggle label="Audited Financials" value={inputs.audited} onChange={(v)=>set("audited", v)} />
+          <Toggle label="Quarterly Disclosure" value={inputs.quarterlyDisclosure} onChange={(v)=>set("quarterlyDisclosure", v)} />
+          <NumberInput label="Use-of-Funds Clarity (%)" value={inputs.useOfFundsClarityPct} onChange={(v)=>set("useOfFundsClarityPct", v)} />
+          <Toggle label="AI Policy & Compliance in place" value={inputs.aiPolicyAndCompliance} onChange={(v)=>set("aiPolicyAndCompliance", v)} />
+        </Card>
+
+        {/* Durable earnings */}
+        <Card title="Durable Earnings (Unit Economics)">
+          <NumberInput label="LTV/CAC (x)" step={0.1} value={inputs.ltvToCac} onChange={(v)=>set("ltvToCac", v)} />
+          <NumberInput label="Gross Margin (%)" value={inputs.grossMarginPct} onChange={(v)=>set("grossMarginPct", v)} />
+          <NumberInput label="Contracted / Recurring Revenue (%)" value={inputs.contractedRevenuePct} onChange={(v)=>set("contractedRevenuePct", v)} />
+        </Card>
+
+        {/* Social fit */}
+        <Card title="Social & Institutional Fit">
+          <Toggle label="Aligned with regulation (GDPR, privacy, AI guideline)" value={inputs.regulationAligned} onChange={(v)=>set("regulationAligned", v)} />
+          <NumberInput label="Ecosystem Links Score (0-100)" value={inputs.ecosystemLinksScore} onChange={(v)=>set("ecosystemLinksScore", v)} />
+        </Card>
+
+        {/* LoPAS overlay */}
+        <Card title="LoPAS Cognitive/Operational Overlay (Diagnostics)">
+          <NumberInput label="Leadership DoQ (avg 0–8)" step={0.1} value={inputs.doqLeadership} onChange={(v)=>set("doqLeadership", v)} />
+          <NumberInput label="BCDI Coverage (%)" value={inputs.bcdiCoveragePct} onChange={(v)=>set("bcdiCoveragePct", v)} />
+          <NumberInput label="HRI – Hours to corrective plan (≤72 better)" value={inputs.hriHours} onChange={(v)=>set("hriHours", v)} />
+          <NumberInput label="SCI Risk (0–100, lower is better)" value={inputs.sciRiskScore} onChange={(v)=>set("sciRiskScore", v)} />
+          <Toggle label="TRS – Recovery drills tested (≤6m)" value={inputs.trsRecoveryDrills} onChange={(v)=>set("trsRecoveryDrills", v)} />
+        </Card>
+      </div>
+
+      {/* Summary */}
+      <section className="mt-8 grid md:grid-cols-2 gap-6 items-start">
+        <div className="space-y-3">
+          <h2 className="text-xl font-semibold">Score Summary</h2>
+          <div className="rounded-2xl border p-4">
+            <Row label="Bank-AFHI" value={`${bankAFHI.toFixed(1)} / 100`} big/>
+            <Row label="Decision" value={level} />
+            <hr className="my-3" />
+            <Row label="Cash Flow Resilience" value={cashFlowResilience.toFixed(0)} />
+            <Row label="Risk Diversification" value={riskDiversification.toFixed(0)} />
+            <Row label="Transparency" value={transparency.toFixed(0)} />
+            <Row label="Durable Earnings" value={durableEarnings.toFixed(0)} />
+            <Row label="Social Fit" value={socialFit.toFixed(0)} />
+          </div>
+          <div className="rounded-2xl border p-4">
+            <h3 className="font-medium mb-2">LoPAS Overlay</h3>
+            <Row label="DoQ" value={lopas.doq.toFixed(0)} />
+            <Row label="BCDI" value={lopas.bcdi.toFixed(0)} />
+            <Row label="HRI" value={lopas.hri.toFixed(0)} />
+            <Row label="SCI (inverted)" value={lopas.sci.toFixed(0)} />
+            <Row label="TRS" value={lopas.trs.toFixed(0)} />
+          </div>
+          <div className="flex gap-3">
+            <button className="px-3 py-2 rounded-xl border" onClick={() => window.print()}>Print / Save PDF</button>
+            <button className="px-3 py-2 rounded-xl border" onClick={() => navigator.clipboard.writeText(JSON.stringify({ mode, inputs }, null, 2))}>Copy JSON</button>
+          </div>
+        </div>
+
+        <div className="h-80 w-full rounded-2xl border p-2">
+          <ResponsiveContainer width="100%" height="100%">
+            <RadarChart data={[
+              { key: "Cash Flow", value: cashFlowResilience },
+              { key: "Diversification", value: riskDiversification },
+              { key: "Transparency", value: transparency },
+              { key: "Durable Earnings", value: durableEarnings },
+              { key: "Social Fit", value: socialFit },
+            ]}>
+              <PolarGrid />
+              <PolarAngleAxis dataKey="key" />
+              <PolarRadiusAxis angle={30} domain={[0, 100]} />
+              <Radar name="Bank-AFHI" dataKey="value" stroke="#000" fill="#000" fillOpacity={0.15} />
+            </RadarChart>
+          </ResponsiveContainer>
+        </div>
+      </section>
+
+      <footer className="mt-10 text-xs text-gray-500">
+        <p>© {new Date().getFullYear()} LoPAS – Open-source under MIT License. No data leaves your browser.</p>
+      </footer>
+    </div>
+  );
+}
+
+function Card({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="rounded-2xl border p-4">
+      <h3 className="font-semibold mb-3">{title}</h3>
+      <div className="space-y-3">{children}</div>
+    </div>
+  );
+}
+
+function NumberInput({ label, value, onChange, step=1 }: { label: string; value: number; onChange: (v:number)=>void; step?: number }) {
+  return (
+    <label className="flex items-center justify-between gap-3">
+      <span className="text-sm">{label}</span>
+      <input type="number" step={step} value={value} onChange={(e)=>onChange(parseFloat(e.target.value || "0"))} className="border rounded px-2 py-1 w-40 text-right" />
+    </label>
+  );
+}
+
+function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v:boolean)=>void }) {
+  return (
+    <label className="flex items-center justify-between gap-3">
+      <span className="text-sm">{label}</span>
+      <input type="checkbox" checked={value} onChange={(e)=>onChange(e.target.checked)} />
+    </label>
+  );
+}
+
+function Row({ label, value, big=false }: { label: string; value: string; big?: boolean }) {
+  return (
+    <div className={`flex items-baseline justify-between py-1 ${big ? 'text-lg font-semibold' : ''}`}>
+      <span className="text-sm text-gray-600">{label}</span>
+      <span>{value}</span>
+    </div>
+  );
+}
+
+function Hint({ children }: { children: React.ReactNode }) {
+  return <p className="text-xs text-gray-500">{children}</p>;
+}
